@@ -5,7 +5,7 @@
 # install baseline, so a product PR cannot edit the jobs that judge it.
 #
 # TODO at repo creation: replace REPO_ID with the numeric repository ID and
-# e24cf57f6577ede788d52842ee51e9f167c67a02 with the commit SHA that lands ci.yml, in both this file
+# cc6f6af08cd55c91519e9177692644bedee765bc with the commit SHA that lands ci.yml, in both this file
 # and the install config gateRegistry. Until then gates read as unpinned.
 apiVersion: factory/v1alpha1
 kind: Contract
@@ -18,8 +18,8 @@ paths:
     - ".factory.yaml"
 gates:
   verify:
-    - { name: test, producerId: "github-app:15368", workflowId: "1507798062/.github/workflows/ci.yml", workflowRevision: "e24cf57f6577ede788d52842ee51e9f167c67a02", checkId: test, mandatory: true }
-    - { name: lint, producerId: "github-app:15368", workflowId: "1507798062/.github/workflows/ci.yml", workflowRevision: "e24cf57f6577ede788d52842ee51e9f167c67a02", checkId: lint, mandatory: true }
-    - { name: dco, producerId: "github-app:15368", workflowId: "1507798062/.github/workflows/ci.yml", workflowRevision: "e24cf57f6577ede788d52842ee51e9f167c67a02", checkId: dco, mandatory: true }
+    - { name: test, producerId: "github-app:15368", workflowId: "1507798062/.github/workflows/ci.yml", workflowRevision: "cc6f6af08cd55c91519e9177692644bedee765bc", checkId: test, mandatory: true }
+    - { name: lint, producerId: "github-app:15368", workflowId: "1507798062/.github/workflows/ci.yml", workflowRevision: "cc6f6af08cd55c91519e9177692644bedee765bc", checkId: lint, mandatory: true }
+    - { name: dco, producerId: "github-app:15368", workflowId: "1507798062/.github/workflows/ci.yml", workflowRevision: "cc6f6af08cd55c91519e9177692644bedee765bc", checkId: dco, mandatory: true }
 provenance:
   trailers: [Signed-off-by, Assisted-by]
