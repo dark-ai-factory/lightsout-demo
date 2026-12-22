@@ -19,9 +19,16 @@ type Product struct {
 	// DiscountBadge is set only in responses while switch `discount-badge`
 	// is on; never stored.
 	DiscountBadge string `json:"discount_badge,omitempty"`
+	// FreeShipping is set only in responses while switch
+	// `free-shipping-hint` is on and PriceCents >= 5000; never stored.
+	FreeShipping bool `json:"free_shipping,omitempty"`
 }
 
-const discountBadgeSwitch = "discount-badge"
+const (
+	discountBadgeSwitch        = "discount-badge"
+	freeShippingSwitch         = "free-shipping-hint"
+	freeShippingThresholdCents = 5000
+)
 
 // withBadge returns a copy of p with the badge set when on and discounted.
 // It never writes to the products map.
@@ -30,6 +37,22 @@ func withBadge(p Product, on bool) Product {
 		p.DiscountBadge = fmt.Sprintf("-%d%%", p.DiscountPercent)
 	}
 	return p
+}
+
+// withFreeShipping returns a copy of p with FreeShipping set when on and
+// p.PriceCents >= freeShippingThresholdCents. It never writes to the
+// products map.
+func withFreeShipping(p Product, on bool) Product {
+	if on && p.PriceCents >= freeShippingThresholdCents {
+		p.FreeShipping = true
+	}
+	return p
+}
+
+// decorate applies every response-only field. Both handlers use it so
+// list and single responses cannot diverge.
+func decorate(p Product, badgeOn, shipOn bool) Product {
+	return withFreeShipping(withBadge(p, badgeOn), shipOn)
 }
 
 var products = map[string]Product{
@@ -92,10 +115,11 @@ func listProducts(w http.ResponseWriter, r *http.Request) {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	on := SwitchOn(discountBadgeSwitch)
+	badgeOn := SwitchOn(discountBadgeSwitch)
+	shipOn := SwitchOn(freeShippingSwitch)
 	out := make([]Product, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, withBadge(products[id], on))
+		out = append(out, decorate(products[id], badgeOn, shipOn))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -106,5 +130,5 @@ func getProduct(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown product"})
 		return
 	}
-	writeJSON(w, http.StatusOK, withBadge(p, SwitchOn(discountBadgeSwitch)))
+	writeJSON(w, http.StatusOK, decorate(p, SwitchOn(discountBadgeSwitch), SwitchOn(freeShippingSwitch)))
 }
