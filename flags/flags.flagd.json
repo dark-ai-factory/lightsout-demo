@@ -9,6 +9,11 @@
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
       "defaultVariant": "off"
+    },
+    "gift-wrap-option": {
+      "state": "ENABLED",
+      "variants": { "on": true, "off": false },
+      "defaultVariant": "off"
     }
   }
 }
