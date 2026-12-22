@@ -4,6 +4,11 @@
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
       "defaultVariant": "off"
+    },
+    "free-shipping-hint": {
+      "state": "ENABLED",
+      "variants": { "on": true, "off": false },
+      "defaultVariant": "off"
     }
   }
 }
