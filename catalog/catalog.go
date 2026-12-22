@@ -22,12 +22,19 @@ type Product struct {
 	// FreeShipping is set only in responses while switch
 	// `free-shipping-hint` is on and PriceCents >= 5000; never stored.
 	FreeShipping bool `json:"free_shipping,omitempty"`
+	// GiftWrapCents is set only in responses while switch
+	// `gift-wrap-option` is on; never stored. When on it is always
+	// giftWrapCents (499), so omitempty drops the key only when the switch
+	// is off: an absent key means off, never 0 or null.
+	GiftWrapCents int `json:"gift_wrap_cents,omitempty"`
 }
 
 const (
 	discountBadgeSwitch        = "discount-badge"
 	freeShippingSwitch         = "free-shipping-hint"
 	freeShippingThresholdCents = 5000
+	giftWrapSwitch             = "gift-wrap-option"
+	giftWrapCents              = 499
 )
 
 // withBadge returns a copy of p with the badge set when on and discounted.
@@ -49,10 +56,21 @@ func withFreeShipping(p Product, on bool) Product {
 	return p
 }
 
+// withGiftWrap returns a copy of p with GiftWrapCents set to giftWrapCents
+// when on. It never writes to the products map.
+func withGiftWrap(p Product, on bool) Product {
+	if on {
+		p.GiftWrapCents = giftWrapCents
+	}
+	return p
+}
+
 // decorate applies every response-only field. Both handlers use it so
-// list and single responses cannot diverge.
-func decorate(p Product, badgeOn, shipOn bool) Product {
-	return withFreeShipping(withBadge(p, badgeOn), shipOn)
+// list and single responses cannot diverge. Each helper reads only stored
+// fields and writes only its own field, so application order does not
+// affect values; struct field order sets JSON key order.
+func decorate(p Product, badgeOn, shipOn, wrapOn bool) Product {
+	return withGiftWrap(withFreeShipping(withBadge(p, badgeOn), shipOn), wrapOn)
 }
 
 var products = map[string]Product{
@@ -117,9 +135,10 @@ func listProducts(w http.ResponseWriter, r *http.Request) {
 	sort.Strings(ids)
 	badgeOn := SwitchOn(discountBadgeSwitch)
 	shipOn := SwitchOn(freeShippingSwitch)
+	wrapOn := SwitchOn(giftWrapSwitch)
 	out := make([]Product, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, decorate(products[id], badgeOn, shipOn))
+		out = append(out, decorate(products[id], badgeOn, shipOn, wrapOn))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -130,5 +149,5 @@ func getProduct(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown product"})
 		return
 	}
-	writeJSON(w, http.StatusOK, decorate(p, SwitchOn(discountBadgeSwitch), SwitchOn(freeShippingSwitch)))
+	writeJSON(w, http.StatusOK, decorate(p, SwitchOn(discountBadgeSwitch), SwitchOn(freeShippingSwitch), SwitchOn(giftWrapSwitch)))
 }

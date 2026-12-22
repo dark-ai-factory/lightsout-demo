@@ -421,7 +421,7 @@ func TestUnknownProduct404AllCombos(t *testing.T) {
 }
 
 func TestResponseKeyOrder(t *testing.T) {
-	b, err := json.Marshal(decorate(Product{ID: "x", Name: "X", PriceCents: 6000, DiscountPercent: 10}, true, true))
+	b, err := json.Marshal(decorate(Product{ID: "x", Name: "X", PriceCents: 6000, DiscountPercent: 10}, true, true, false))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -441,5 +441,204 @@ func TestFreeShippingDoesNotMutateCatalog(t *testing.T) {
 	}
 	if products["doohick"].FreeShipping {
 		t.Fatal(`products["doohick"].FreeShipping = true, want false`)
+	}
+}
+
+// flagsJSON3 builds a flag file with all three switches declared, ENABLED,
+// with the given default variants.
+func flagsJSON3(badgeOn, shipOn, wrapOn bool) string {
+	variant := func(on bool) string {
+		if on {
+			return "on"
+		}
+		return "off"
+	}
+	return fmt.Sprintf(`{"flags":{`+
+		`"discount-badge":{"state":"ENABLED","defaultVariant":%q,"variants":{"on":true,"off":false}},`+
+		`"free-shipping-hint":{"state":"ENABLED","defaultVariant":%q,"variants":{"on":true,"off":false}},`+
+		`"gift-wrap-option":{"state":"ENABLED","defaultVariant":%q,"variants":{"on":true,"off":false}}}}`,
+		variant(badgeOn), variant(shipOn), variant(wrapOn))
+}
+
+// assertGiftWrap checks the gift_wrap_cents key: want=false means the key
+// must be ABSENT (not 0 or null); want=true means the value must be 499.
+func assertGiftWrap(t *testing.T, m map[string]any, want bool) {
+	t.Helper()
+	v, present := m["gift_wrap_cents"]
+	if !want {
+		if present {
+			t.Fatalf("%v: gift_wrap_cents present (%v), want absent", m["id"], v)
+		}
+		return
+	}
+	if v != float64(499) {
+		t.Fatalf("%v: gift_wrap_cents = %v (present=%v), want 499", m["id"], v, present)
+	}
+}
+
+func TestDeclaredGiftWrapSwitchDefaultsOff(t *testing.T) {
+	t.Setenv("FLAGS_FILE", realFlags)
+	if SwitchOn("gift-wrap-option") {
+		t.Fatal("gift-wrap-option must default off")
+	}
+	data, err := os.ReadFile(realFlags)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ff flagFile
+	if err := json.Unmarshal(data, &ff); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"gift-wrap-option", "free-shipping-hint", "discount-badge"} {
+		flag, ok := ff.Flags[name]
+		if !ok {
+			t.Fatalf("%s not declared", name)
+		}
+		if flag.State != "ENABLED" || flag.DefaultVariant != "off" {
+			t.Fatalf("%s = %+v, want state ENABLED and defaultVariant off", name, flag)
+		}
+		if len(flag.Variants) != 2 || flag.Variants["on"] != true || flag.Variants["off"] != false {
+			t.Fatalf("%s variants = %v, want {on:true, off:false}", name, flag.Variants)
+		}
+	}
+}
+
+func TestGiftWrapOff_NoFieldAnywhere(t *testing.T) {
+	t.Setenv("FLAGS_FILE", realFlags)
+	assertGiftWrap(t, rawGet(t, "/products/widget"), false)
+	for _, p := range rawGetList(t, "/products") {
+		assertGiftWrap(t, p, false)
+	}
+}
+
+func TestGiftWrapOn_GetWidget(t *testing.T) {
+	withFlags(t, flagsJSON3(false, false, true))
+	assertGiftWrap(t, rawGet(t, "/products/widget"), true)
+}
+
+func TestGiftWrapOn_List(t *testing.T) {
+	withFlags(t, flagsJSON3(false, false, true))
+	list := rawGetList(t, "/products")
+	if len(list) != 4 {
+		t.Fatalf("len(list) = %d, want 4", len(list))
+	}
+	for _, p := range list {
+		id, _ := p["id"].(string)
+		assertGiftWrap(t, p, true)
+		single := rawGet(t, "/products/"+id)
+		sv, sp := single["gift_wrap_cents"]
+		lv, lp := p["gift_wrap_cents"]
+		if sp != lp || sv != lv {
+			t.Fatalf("%s: list gift_wrap_cents (%v,%v) != single gift_wrap_cents (%v,%v)", id, lv, lp, sv, sp)
+		}
+	}
+}
+
+func TestWithGiftWrap(t *testing.T) {
+	for _, tc := range []struct {
+		on   bool
+		want int
+	}{
+		{true, 499},
+		{false, 0},
+	} {
+		in := Product{ID: "x", PriceCents: 1000}
+		got := withGiftWrap(in, tc.on).GiftWrapCents
+		if got != tc.want {
+			t.Errorf("withGiftWrap(on=%v).GiftWrapCents = %d, want %d", tc.on, got, tc.want)
+		}
+		if in.GiftWrapCents != 0 {
+			t.Errorf("withGiftWrap(on=%v) mutated input: GiftWrapCents = %d", tc.on, in.GiftWrapCents)
+		}
+	}
+}
+
+func TestSwitchCombos3_ByteExact(t *testing.T) {
+	const (
+		widgetPlain  = `{"id":"widget","name":"Widget","price_cents":1999,"discount_percent":20}`
+		widgetBadge  = `{"id":"widget","name":"Widget","price_cents":1999,"discount_percent":20,"discount_badge":"-20%"}`
+		doohickPlain = `{"id":"doohick","name":"Doohickey","price_cents":12345,"discount_percent":0}`
+		doohickShip  = `{"id":"doohick","name":"Doohickey","price_cents":12345,"discount_percent":0,"free_shipping":true}`
+		gadget       = `{"id":"gadget","name":"Gadget","price_cents":4999,"discount_percent":0}`
+		gizmoPlain   = `{"id":"gizmo","name":"Gizmo","price_cents":999,"discount_percent":50}`
+		gizmoBadge   = `{"id":"gizmo","name":"Gizmo","price_cents":999,"discount_percent":50,"discount_badge":"-50%"}`
+	)
+	// wrap appends the gift_wrap_cents key before the closing brace when on.
+	wrap := func(obj string, on bool) string {
+		if !on {
+			return obj
+		}
+		return obj[:len(obj)-1] + `,"gift_wrap_cents":499}`
+	}
+	pick := func(on bool, yes, no string) string {
+		if on {
+			return yes
+		}
+		return no
+	}
+	for _, badgeOn := range []bool{false, true} {
+		for _, shipOn := range []bool{false, true} {
+			for _, wrapOn := range []bool{false, true} {
+				widget := wrap(pick(badgeOn, widgetBadge, widgetPlain), wrapOn)
+				doohick := wrap(pick(shipOn, doohickShip, doohickPlain), wrapOn)
+				gad := wrap(gadget, wrapOn)
+				giz := wrap(pick(badgeOn, gizmoBadge, gizmoPlain), wrapOn)
+				list := "[" + doohick + "," + gad + "," + giz + "," + widget + "]"
+				t.Run(fmt.Sprintf("badge=%v/ship=%v/wrap=%v", badgeOn, shipOn, wrapOn), func(t *testing.T) {
+					withFlags(t, flagsJSON3(badgeOn, shipOn, wrapOn))
+					for path, want := range map[string]string{
+						"/products/widget":  widget,
+						"/products/doohick": doohick,
+						"/products":         list,
+					} {
+						rec := get(t, path)
+						if rec.Code != http.StatusOK || rec.Body.String() != want+"\n" {
+							t.Fatalf("GET %s: status=%d body=%q, want 200 %q", path, rec.Code, rec.Body.String(), want+"\n")
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestUnknownProduct404AllCombos3(t *testing.T) {
+	for _, badgeOn := range []bool{false, true} {
+		for _, shipOn := range []bool{false, true} {
+			for _, wrapOn := range []bool{false, true} {
+				t.Run(fmt.Sprintf("badge=%v/ship=%v/wrap=%v", badgeOn, shipOn, wrapOn), func(t *testing.T) {
+					withFlags(t, flagsJSON3(badgeOn, shipOn, wrapOn))
+					rec := get(t, "/products/nope")
+					want := `{"error":"unknown product"}` + "\n"
+					if rec.Code != http.StatusNotFound || rec.Body.String() != want {
+						t.Fatalf("status=%d body=%q, want 404 %q", rec.Code, rec.Body.String(), want)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestResponseKeyOrderAllSwitches(t *testing.T) {
+	b, err := json.Marshal(decorate(Product{ID: "x", Name: "X", PriceCents: 6000, DiscountPercent: 10}, true, true, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"id":"x","name":"X","price_cents":6000,"discount_percent":10,"discount_badge":"-10%","free_shipping":true,"gift_wrap_cents":499}`
+	if string(b) != want {
+		t.Fatalf("got %s, want %s", b, want)
+	}
+}
+
+func TestGiftWrapDoesNotMutateCatalog(t *testing.T) {
+	withFlags(t, flagsJSON3(false, false, true))
+	assertGiftWrap(t, rawGet(t, "/products/widget"), true)
+	withFlags(t, flagsJSON3(false, false, false))
+	assertGiftWrap(t, rawGet(t, "/products/widget"), false)
+	for _, p := range rawGetList(t, "/products") {
+		assertGiftWrap(t, p, false)
+	}
+	if products["widget"].GiftWrapCents != 0 {
+		t.Fatalf(`products["widget"].GiftWrapCents = %d, want 0`, products["widget"].GiftWrapCents)
 	}
 }
