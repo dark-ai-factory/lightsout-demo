@@ -1,0 +1,25 @@
+# The policy Verify applies to dark-ai-factory/lightsout-demo (Demo 0 sandbox).
+#
+# Writable is an allowlist: the catalog service, its command, switch config,
+# and docs. CI definitions, this contract, and ownership are protected by the
+# install baseline, so a product PR cannot edit the jobs that judge it.
+#
+# TODO at repo creation: replace REPO_ID with the numeric repository ID and
+# WORKFLOW_REVISION with the commit SHA that lands ci.yml, in both this file
+# and the install config gateRegistry. Until then gates read as unpinned.
+apiVersion: factory/v1alpha1
+kind: Contract
+paths:
+  writable: ["catalog/**", "cmd/**", "flags/**", "docs/**/*.md", "README.md"]
+  sensitive:
+    - "go.mod"
+    - "go.sum"
+    - ".github/**"
+    - ".factory.yaml"
+gates:
+  verify:
+    - { name: test, producerId: "github-app:15368", workflowId: "1507798062/.github/workflows/ci.yml", workflowRevision: "WORKFLOW_REVISION", checkId: test, mandatory: true }
+    - { name: lint, producerId: "github-app:15368", workflowId: "1507798062/.github/workflows/ci.yml", workflowRevision: "WORKFLOW_REVISION", checkId: lint, mandatory: true }
+    - { name: dco, producerId: "github-app:15368", workflowId: "1507798062/.github/workflows/ci.yml", workflowRevision: "WORKFLOW_REVISION", checkId: dco, mandatory: true }
+provenance:
+  trailers: [Signed-off-by, Assisted-by]
