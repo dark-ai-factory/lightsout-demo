@@ -1,1 +1,9 @@
-{"flags":{}}
+{
+  "flags": {
+    "discount-badge": {
+      "state": "ENABLED",
+      "variants": { "on": true, "off": false },
+      "defaultVariant": "off"
+    }
+  }
+}
