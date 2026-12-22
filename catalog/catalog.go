@@ -3,6 +3,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"sort"
@@ -15,6 +16,20 @@ type Product struct {
 	Name            string `json:"name"`
 	PriceCents      int    `json:"price_cents"`
 	DiscountPercent int    `json:"discount_percent"`
+	// DiscountBadge is set only in responses while switch `discount-badge`
+	// is on; never stored.
+	DiscountBadge string `json:"discount_badge,omitempty"`
+}
+
+const discountBadgeSwitch = "discount-badge"
+
+// withBadge returns a copy of p with the badge set when on and discounted.
+// It never writes to the products map.
+func withBadge(p Product, on bool) Product {
+	if on && p.DiscountPercent > 0 {
+		p.DiscountBadge = fmt.Sprintf("-%d%%", p.DiscountPercent)
+	}
+	return p
 }
 
 var products = map[string]Product{
@@ -77,9 +92,10 @@ func listProducts(w http.ResponseWriter, r *http.Request) {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
+	on := SwitchOn(discountBadgeSwitch)
 	out := make([]Product, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, products[id])
+		out = append(out, withBadge(products[id], on))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -90,5 +106,5 @@ func getProduct(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown product"})
 		return
 	}
-	writeJSON(w, http.StatusOK, p)
+	writeJSON(w, http.StatusOK, withBadge(p, SwitchOn(discountBadgeSwitch)))
 }
